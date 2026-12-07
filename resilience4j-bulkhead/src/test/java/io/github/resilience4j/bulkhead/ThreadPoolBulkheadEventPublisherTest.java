@@ -18,16 +18,14 @@
  */
 package io.github.resilience4j.bulkhead;
 
-import org.awaitility.Awaitility;
 import io.github.resilience4j.test.HelloWorldService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 
-import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -52,7 +50,6 @@ class ThreadPoolBulkheadEventPublisherTest {
         bulkhead = ThreadPoolBulkhead.of("test", config);
 
         logger = mock(Logger.class);
-        Awaitility.reset();
     }
 
     @Test
@@ -66,7 +63,7 @@ class ThreadPoolBulkheadEventPublisherTest {
     }
 
     @Test
-    void shouldConsumeOnCallRejectedEvent() {
+    void shouldConsumeOnCallRejectedEvent() throws InterruptedException {
         ThreadPoolBulkhead bulkhead = ThreadPoolBulkhead
             .of("test", ThreadPoolBulkheadConfig.custom()
                 .maxThreadPoolSize(1)
@@ -76,37 +73,50 @@ class ThreadPoolBulkheadEventPublisherTest {
         given(helloWorldService.returnHelloWorld()).willReturn("Hello world");
         bulkhead.getEventPublisher().onCallRejected(
             event -> logger.info(event.getEventType().toString()));
-        final Exception exception = new Exception();
+        final AtomicReference<Exception> exception = new AtomicReference<>();
+        CountDownLatch taskRunning = new CountDownLatch(1);
+        CountDownLatch allowFinish = new CountDownLatch(1);
 
-        new Thread(() -> {
+        Thread first = new Thread(() -> {
             try {
                 bulkhead.executeRunnable(() -> {
-                    final AtomicInteger counter = new AtomicInteger(0);
-                    await().atMost(200, TimeUnit.MILLISECONDS).untilAsserted(() -> assertThat(counter.incrementAndGet()).isGreaterThanOrEqualTo(2));
+                    taskRunning.countDown();
+                    try {
+                        allowFinish.await();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                 });
             } catch (Exception e) {
-                exception.initCause(e);
+                exception.set(e);
             }
-
-        }).start();
-        new Thread(() -> {
+        });
+        Thread second = new Thread(() -> {
             try {
+                taskRunning.await();
                 bulkhead.executeCallable(helloWorldService::returnHelloWorld);
             } catch (Exception e) {
-                exception.initCause(e);
+                exception.set(e);
             }
-        }).start();
-        new Thread(() -> {
+        });
+        Thread third = new Thread(() -> {
             try {
+                taskRunning.await();
                 bulkhead.executeCallable(helloWorldService::returnHelloWorld);
             } catch (Exception e) {
-                exception.initCause(e);
+                exception.set(e);
             }
-        }).start();
+        });
+        first.start();
+        second.start();
+        third.start();
 
-        final AtomicInteger counter = new AtomicInteger(0);
-        await().atMost(500, TimeUnit.MILLISECONDS).until(() -> counter.incrementAndGet() >= 2);
-        assertThat(exception).hasCauseInstanceOf(BulkheadFullException.class);
+        second.join();
+        third.join();
+        allowFinish.countDown();
+        first.join();
+
+        assertThat(exception.get()).isInstanceOf(BulkheadFullException.class);
         then(logger).should(times(1)).info("CALL_REJECTED");
     }
 
