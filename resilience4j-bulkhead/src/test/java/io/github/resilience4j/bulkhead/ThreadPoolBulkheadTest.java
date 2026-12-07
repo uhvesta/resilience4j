@@ -121,12 +121,15 @@ class ThreadPoolBulkheadTest {
         ThreadPoolBulkhead bulkhead = ThreadPoolBulkhead.of("test", config);
         given(helloWorldService.returnHelloWorld()).willReturn("Hello world");
         final AtomicReference<Exception> exception = new AtomicReference<>();
+        var taskRunning = new CountDownLatch(1);
+        var allowFinish = new CountDownLatch(1);
 
         Thread first = new Thread(() -> {
             try {
                 bulkhead.executeSupplier(() -> {
+                    taskRunning.countDown();
                     try {
-                        Thread.sleep(200);
+                        allowFinish.await();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
@@ -140,6 +143,7 @@ class ThreadPoolBulkheadTest {
 
         Thread second = new Thread(() -> {
             try {
+                taskRunning.await();
                 bulkhead.executeSupplier(helloWorldService::returnHelloWorld);
             } catch (Exception e) {
                 exception.set(e);
@@ -149,6 +153,7 @@ class ThreadPoolBulkheadTest {
 
         Thread third = new Thread(() -> {
             try {
+                taskRunning.await();
                 bulkhead.executeSupplier(helloWorldService::returnHelloWorld);
             } catch (Exception e) {
                 exception.set(e);
@@ -156,9 +161,10 @@ class ThreadPoolBulkheadTest {
         });
         third.start();
 
-        first.join(100);
-        second.join(100);
-        third.join(100);
+        second.join();
+        third.join();
+        allowFinish.countDown();
+        first.join();
 
         final Exception caughtException = exception.get();
 
@@ -171,12 +177,15 @@ class ThreadPoolBulkheadTest {
         ThreadPoolBulkhead bulkhead = ThreadPoolBulkhead.of("test", config);
         given(helloWorldService.returnHelloWorld()).willReturn("Hello world");
         final AtomicReference<Exception> exception = new AtomicReference<>();
+        var taskRunning = new CountDownLatch(1);
+        var allowFinish = new CountDownLatch(1);
 
         Thread first = new Thread(() -> {
             try {
                 bulkhead.executeCallable(() -> {
+                    taskRunning.countDown();
                     try {
-                        Thread.sleep(200);
+                        allowFinish.await();
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
@@ -190,6 +199,7 @@ class ThreadPoolBulkheadTest {
 
         Thread second = new Thread(() -> {
             try {
+                taskRunning.await();
                 bulkhead.executeCallable(helloWorldService::returnHelloWorld);
             } catch (Exception e) {
                 exception.set(e);
@@ -199,6 +209,7 @@ class ThreadPoolBulkheadTest {
 
         Thread third = new Thread(() -> {
             try {
+                taskRunning.await();
                 bulkhead.executeCallable(helloWorldService::returnHelloWorld);
             } catch (Exception e) {
                 exception.set(e);
@@ -206,9 +217,10 @@ class ThreadPoolBulkheadTest {
         });
         third.start();
 
-        first.join(100);
-        second.join(100);
-        third.join(100);
+        second.join();
+        third.join();
+        allowFinish.countDown();
+        first.join();
 
         final Exception caughtException = exception.get();
 
