@@ -31,6 +31,7 @@ import io.github.resilience4j.test.HelloWorldService;
 import io.vavr.API;
 import io.vavr.Predicates;
 import io.vavr.control.Try;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -38,6 +39,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -60,13 +62,22 @@ class SupplierRetryTest {
     private ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private HelloWorldService helloWorldService;
     private AsyncHelloWorldService helloWorldServiceAsync;
+    private CheckedConsumer<Long> previousSleepFunction;
     private long sleptTime = 0L;
 
     @BeforeEach
     void setUp() {
         helloWorldService = mock(HelloWorldService.class);
         helloWorldServiceAsync = mock(AsyncHelloWorldService.class);
+        previousSleepFunction = RetryImpl.sleepFunction;
         RetryImpl.sleepFunction = sleep -> sleptTime += sleep;
+    }
+
+    @AfterEach
+    void tearDown() throws InterruptedException {
+        RetryImpl.sleepFunction = previousSleepFunction;
+        scheduler.shutdownNow();
+        scheduler.awaitTermination(5, TimeUnit.SECONDS);
     }
 
     @Test

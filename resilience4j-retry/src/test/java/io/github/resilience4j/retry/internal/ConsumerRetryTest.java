@@ -27,6 +27,7 @@ import io.github.resilience4j.test.HelloWorldException;
 import io.github.resilience4j.test.HelloWorldService;
 import io.vavr.Predicates;
 import io.vavr.control.Try;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -44,12 +45,19 @@ import static org.mockito.Mockito.times;
 class ConsumerRetryTest {
 
     private HelloWorldService helloWorldService;
+    private CheckedConsumer<Long> previousSleepFunction;
     private long sleptTime = 0L;
 
     @BeforeEach
     void setUp() {
         helloWorldService = mock(HelloWorldService.class);
+        previousSleepFunction = RetryImpl.sleepFunction;
         RetryImpl.sleepFunction = sleep -> sleptTime += sleep;
+    }
+
+    @AfterEach
+    void tearDown() {
+        RetryImpl.sleepFunction = previousSleepFunction;
     }
 
     @Test
