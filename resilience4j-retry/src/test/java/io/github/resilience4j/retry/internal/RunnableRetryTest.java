@@ -19,6 +19,7 @@
 package io.github.resilience4j.retry.internal;
 
 import io.github.resilience4j.core.IntervalFunction;
+import io.github.resilience4j.core.functions.CheckedConsumer;
 import io.github.resilience4j.core.functions.CheckedRunnable;
 import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
@@ -26,6 +27,7 @@ import io.github.resilience4j.test.HelloWorldException;
 import io.github.resilience4j.test.HelloWorldService;
 import io.vavr.Predicates;
 import io.vavr.control.Try;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -42,12 +44,19 @@ import static org.mockito.Mockito.times;
 class RunnableRetryTest {
 
     private HelloWorldService helloWorldService;
+    private CheckedConsumer<Long> previousSleepFunction;
     private long sleptTime = 0L;
 
     @BeforeEach
     void setUp() {
         helloWorldService = mock(HelloWorldService.class);
+        previousSleepFunction = RetryImpl.sleepFunction;
         RetryImpl.sleepFunction = sleep -> sleptTime += sleep;
+    }
+
+    @AfterEach
+    void tearDown() {
+        RetryImpl.sleepFunction = previousSleepFunction;
     }
 
     @Test

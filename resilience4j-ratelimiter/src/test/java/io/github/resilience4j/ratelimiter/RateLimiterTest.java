@@ -37,7 +37,6 @@ import java.util.function.Supplier;
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -262,15 +261,18 @@ class RateLimiterTest {
     }
 
     @Test
-    void waitForPermissionWithInterruption() {
+    void waitForPermissionWithInterruption() throws InterruptedException {
+        CountDownLatch waiting = new CountDownLatch(1);
         when(limit.acquirePermission(1))
             .then(invocation -> {
-                LockSupport.parkNanos(5_000_000_000L);
-                return null;
+                waiting.countDown();
+                while (!Thread.currentThread().isInterrupted()) {
+                    LockSupport.park();
+                }
+                return false;
             });
-        AtomicBoolean wasInterrupted = new AtomicBoolean(true);
+        AtomicBoolean wasInterrupted = new AtomicBoolean(false);
         Thread thread = new Thread(() -> {
-            wasInterrupted.set(false);
             try {
                 RateLimiter.waitForPermission(limit);
             } catch (IllegalStateException e) {
@@ -280,13 +282,11 @@ class RateLimiterTest {
         thread.setDaemon(true);
         thread.start();
 
-        await()
-            .atMost(5, TimeUnit.SECONDS)
-            .untilFalse(wasInterrupted);
+        assertThat(waiting.await(5, TimeUnit.SECONDS)).isTrue();
         thread.interrupt();
-        await()
-            .atMost(5, TimeUnit.SECONDS)
-            .untilTrue(wasInterrupted);
+        thread.join(5_000);
+        assertThat(thread.isAlive()).isFalse();
+        assertThat(wasInterrupted.get()).isTrue();
     }
 
     @Test

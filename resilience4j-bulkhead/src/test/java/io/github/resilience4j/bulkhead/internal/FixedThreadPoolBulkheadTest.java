@@ -29,6 +29,7 @@ import io.github.resilience4j.core.registry.RegistryEventConsumer;
 import io.github.resilience4j.test.TestContextPropagators;
 import io.github.resilience4j.test.TestContextPropagators.TestThreadLocalContextPropagatorWithHolder.TestThreadLocalContextHolder;
 import org.assertj.core.api.AssertionsForClassTypes;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +42,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.awaitility.Awaitility.await;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class FixedThreadPoolBulkheadTest {
@@ -62,29 +62,39 @@ class FixedThreadPoolBulkheadTest {
         fixedThreadPoolBulkhead = new FixedThreadPoolBulkhead("testPool", config);
     }
 
+    @AfterEach
+    void tearDown() throws Exception {
+        TestThreadLocalContextHolder.clear();
+        if (fixedThreadPoolBulkhead != null) {
+            fixedThreadPoolBulkhead.close();
+        }
+        if (bulkhead != null) {
+            bulkhead.close();
+        }
+    }
+
     @Test
-    void supplierThreadLocalContextPropagator() {
+    void supplierThreadLocalContextPropagator() throws Exception {
 
         TestThreadLocalContextHolder.put("ValueShouldCrossThreadBoundary");
 
         CompletableFuture<Object> future = fixedThreadPoolBulkhead
             .submit(() -> TestThreadLocalContextHolder.get().orElse(null));
 
-        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() ->
-            assertThat(future).isCompletedWithValue("ValueShouldCrossThreadBoundary"));
+        assertThat(future.get(5, TimeUnit.SECONDS)).isEqualTo("ValueShouldCrossThreadBoundary");
     }
 
     @Test
-    void runnableThreadLocalContextPropagator() {
+    void runnableThreadLocalContextPropagator() throws Exception {
 
         TestThreadLocalContextHolder.put("ValueShouldCrossThreadBoundary");
         AtomicReference<String> reference = new AtomicReference<>();
 
-        fixedThreadPoolBulkhead
+        CompletableFuture<Void> future = fixedThreadPoolBulkhead
             .submit(() -> reference.set((String) TestThreadLocalContextHolder.get().orElse(null)));
 
-        await().atMost(5, TimeUnit.SECONDS).untilAsserted(() ->
-            assertThat(reference).hasValue("ValueShouldCrossThreadBoundary"));
+        future.get(5, TimeUnit.SECONDS);
+        assertThat(reference).hasValue("ValueShouldCrossThreadBoundary");
     }
 
     @Test
@@ -104,17 +114,17 @@ class FixedThreadPoolBulkheadTest {
     }
 
     @Test
-    void createWithDefaults() {
-        ThreadPoolBulkhead bulkhead = ThreadPoolBulkhead.ofDefaults("test");
-
-        assertThat(bulkhead).isNotNull();
-        assertThat(bulkhead.getBulkheadConfig()).isNotNull();
-        assertThat(bulkhead.getBulkheadConfig().getMaxThreadPoolSize())
-            .isEqualTo(ThreadPoolBulkheadConfig.DEFAULT_MAX_THREAD_POOL_SIZE);
-        assertThat(bulkhead.getBulkheadConfig().getCoreThreadPoolSize())
-            .isEqualTo(ThreadPoolBulkheadConfig.DEFAULT_CORE_THREAD_POOL_SIZE);
-        assertThat(bulkhead.getBulkheadConfig().getQueueCapacity())
-            .isEqualTo(ThreadPoolBulkheadConfig.DEFAULT_QUEUE_CAPACITY);
+    void createWithDefaults() throws Exception {
+        try (ThreadPoolBulkhead bulkhead = ThreadPoolBulkhead.ofDefaults("test")) {
+            assertThat(bulkhead).isNotNull();
+            assertThat(bulkhead.getBulkheadConfig()).isNotNull();
+            assertThat(bulkhead.getBulkheadConfig().getMaxThreadPoolSize())
+                .isEqualTo(ThreadPoolBulkheadConfig.DEFAULT_MAX_THREAD_POOL_SIZE);
+            assertThat(bulkhead.getBulkheadConfig().getCoreThreadPoolSize())
+                .isEqualTo(ThreadPoolBulkheadConfig.DEFAULT_CORE_THREAD_POOL_SIZE);
+            assertThat(bulkhead.getBulkheadConfig().getQueueCapacity())
+                .isEqualTo(ThreadPoolBulkheadConfig.DEFAULT_QUEUE_CAPACITY);
+        }
     }
 
     @Test
