@@ -87,11 +87,11 @@ public class AtomicRateLimiter implements RateLimiter {
      */
     @Override
     public void changeTimeoutDuration(final Duration timeoutDuration) {
-        RateLimiterConfig newConfig = RateLimiterConfig.from(state.get().config)
-            .timeoutDuration(timeoutDuration)
-            .build();
         state.updateAndGet(currentState -> new State(
-            newConfig, currentState.activeCycle, currentState.activePermissions,
+            RateLimiterConfig.from(currentState.config)
+                .timeoutDuration(timeoutDuration)
+                .build(),
+            currentState.activeCycle, currentState.activePermissions,
             currentState.nanosToWait
         ));
     }
@@ -101,11 +101,11 @@ public class AtomicRateLimiter implements RateLimiter {
      */
     @Override
     public void changeLimitForPeriod(final int limitForPeriod) {
-        RateLimiterConfig newConfig = RateLimiterConfig.from(state.get().config)
-            .limitForPeriod(limitForPeriod)
-            .build();
         state.updateAndGet(currentState -> new State(
-            newConfig, currentState.activeCycle, currentState.activePermissions,
+            RateLimiterConfig.from(currentState.config)
+                .limitForPeriod(limitForPeriod)
+                .build(),
+            currentState.activeCycle, currentState.activePermissions,
             currentState.nanosToWait
         ));
     }

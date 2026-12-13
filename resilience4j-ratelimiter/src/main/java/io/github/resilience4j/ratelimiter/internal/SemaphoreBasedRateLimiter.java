@@ -143,10 +143,9 @@ public class SemaphoreBasedRateLimiter implements RateLimiter {
      */
     @Override
     public void changeTimeoutDuration(Duration timeoutDuration) {
-        RateLimiterConfig newConfig = RateLimiterConfig.from(rateLimiterConfig.get())
+        rateLimiterConfig.updateAndGet(currentConfig -> RateLimiterConfig.from(currentConfig)
             .timeoutDuration(timeoutDuration)
-            .build();
-        rateLimiterConfig.set(newConfig);
+            .build());
     }
 
     /**
@@ -154,10 +153,9 @@ public class SemaphoreBasedRateLimiter implements RateLimiter {
      */
     @Override
     public void changeLimitForPeriod(int limitForPeriod) {
-        RateLimiterConfig newConfig = RateLimiterConfig.from(rateLimiterConfig.get())
+        rateLimiterConfig.updateAndGet(currentConfig -> RateLimiterConfig.from(currentConfig)
             .limitForPeriod(limitForPeriod)
-            .build();
-        rateLimiterConfig.set(newConfig);
+            .build());
     }
 
     /**

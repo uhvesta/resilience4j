@@ -296,4 +296,23 @@ class SemaphoreBasedRateLimiterImplTest extends RateLimitersImplementationTest {
         verify(future, times(1)).isCancelled();
         then(limit.acquirePermission(1)).isFalse();
     }
+
+    @Test
+    void concurrentConfigUpdatesPreserveBothChanges() throws Exception {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        SemaphoreBasedRateLimiter limit = new SemaphoreBasedRateLimiter("test", config, scheduler);
+        Duration newTimeout = Duration.ofSeconds(5);
+        int newLimit = 42;
+
+        Thread t1 = new Thread(() -> limit.changeTimeoutDuration(newTimeout));
+        Thread t2 = new Thread(() -> limit.changeLimitForPeriod(newLimit));
+        t1.start();
+        t2.start();
+        t1.join();
+        t2.join();
+
+        RateLimiterConfig updated = limit.getRateLimiterConfig();
+        then(updated.getTimeoutDuration()).isEqualTo(newTimeout);
+        then(updated.getLimitForPeriod()).isEqualTo(newLimit);
+    }
 }
