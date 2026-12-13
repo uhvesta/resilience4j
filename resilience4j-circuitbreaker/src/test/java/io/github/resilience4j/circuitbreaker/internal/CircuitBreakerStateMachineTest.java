@@ -38,6 +38,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -911,12 +912,13 @@ class CircuitBreakerStateMachineTest {
 
     @Test
     void circuitBreakerTransitionsToOpenAfterWaitDurationInHalfOpenState() throws Exception {
+        CountDownLatch transitionLatch = registerHalfOpenTransitionLatch(circuitBreaker, CircuitBreaker.State.OPEN);
         circuitBreaker.transitionToOpenState();
         // Initially the CircuitBreaker is in Half Open State
         circuitBreaker.transitionToHalfOpenState();
         assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
-        // sleeping for maxWaitDurationInHalfOpenState to expire (maxWaitDurationInHalfOpenState = 1Sec)
-        Thread.sleep(2000l);
+        // Wait for maxWaitDurationInHalfOpenState to expire (maxWaitDurationInHalfOpenState = 1Sec)
+        assertThat(transitionLatch.await(10, TimeUnit.SECONDS)).isTrue();
         assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.OPEN);
     }
 
@@ -926,13 +928,25 @@ class CircuitBreakerStateMachineTest {
             .maxWaitDurationInHalfOpenState(Duration.ofSeconds(1))
             .transitionToStateAfterWaitDuration(CircuitBreaker.State.CLOSED)
             .build());
+        CountDownLatch transitionLatch = registerHalfOpenTransitionLatch(circuitBreaker, CircuitBreaker.State.CLOSED);
         circuitBreaker.transitionToOpenState();
         // Initially the CircuitBreaker is in Half Open State
         circuitBreaker.transitionToHalfOpenState();
         assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.HALF_OPEN);
-        // sleeping for maxWaitDurationInHalfOpenState to expire (maxWaitDurationInHalfOpenState = 1Sec)
-        Thread.sleep(2000l);
+        // Wait for maxWaitDurationInHalfOpenState to expire (maxWaitDurationInHalfOpenState = 1Sec)
+        assertThat(transitionLatch.await(10, TimeUnit.SECONDS)).isTrue();
         assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    private static CountDownLatch registerHalfOpenTransitionLatch(CircuitBreaker cb, CircuitBreaker.State toState) {
+        CountDownLatch latch = new CountDownLatch(1);
+        cb.getEventPublisher().onStateTransition(event -> {
+            if (event.getStateTransition().getFromState() == CircuitBreaker.State.HALF_OPEN
+                && event.getStateTransition().getToState() == toState) {
+                latch.countDown();
+            }
+        });
+        return latch;
     }
 
     @Test
