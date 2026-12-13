@@ -1,9 +1,24 @@
-import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 
-Date buildTimeAndDate = new Date()
-ext {
-    buildDate = new SimpleDateFormat('yyyy-MM-dd').format(buildTimeAndDate)
-    buildTime = new SimpleDateFormat('HH:mm:ss.SSSZ').format(buildTimeAndDate)
+def sourceDateEpoch = providers.environmentVariable("SOURCE_DATE_EPOCH").orNull
+def manifestAttributes = [
+        'Built-By': 'Robert Winkler',
+        'Created-By': System.properties['java.version'] + " (" + System.properties['java.vendor'] + " " + System.properties['java.vm.version'] + ")",
+        'Specification-Title': 'resilience4j',
+        'Specification-Version': project.version,
+        'Implementation-Title': 'resilience4j',
+        'Implementation-Version': project.version,
+]
+if (sourceDateEpoch != null) {
+    Instant buildInstant = Instant.ofEpochSecond(Long.parseLong(sourceDateEpoch))
+    ext {
+        buildDate = DateTimeFormatter.ofPattern('yyyy-MM-dd').withZone(ZoneOffset.UTC).format(buildInstant)
+        buildTime = DateTimeFormatter.ofPattern('HH:mm:ss.SSSZ').withZone(ZoneOffset.UTC).format(buildInstant)
+    }
+    manifestAttributes['Build-Date'] = project.buildDate
+    manifestAttributes['Build-Time'] = project.buildTime
 }
 
 def projectArtifactId = 'resilience4j'
@@ -21,16 +36,7 @@ normalization {
 
 jar {
     manifest {
-        attributes(
-                'Built-By': 'Robert Winkler',
-                'Created-By': System.properties['java.version'] + " (" + System.properties['java.vendor'] + " " + System.properties['java.vm.version'] + ")",
-                'Build-Date': project.buildDate,
-                'Build-Time': project.buildTime,
-                'Specification-Title': projectArtifactId,
-                'Specification-Version': project.version,
-                'Implementation-Title': projectArtifactId,
-                'Implementation-Version': project.version,
-        )
+        attributes(manifestAttributes)
     }
     bundle {
         bnd(
