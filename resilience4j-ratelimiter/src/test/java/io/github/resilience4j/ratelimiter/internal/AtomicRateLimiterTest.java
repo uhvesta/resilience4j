@@ -531,4 +531,22 @@ class AtomicRateLimiterTest {
         then(rateLimiter.getMetrics().getNumberOfWaitingThreads()).isZero();
     }
 
+    @Test
+    void concurrentConfigUpdatesPreserveBothChanges() throws Exception {
+        setup(Duration.ZERO);
+        Duration newTimeout = Duration.ofSeconds(5);
+        int newLimit = 42;
+
+        Thread t1 = new Thread(() -> rateLimiter.changeTimeoutDuration(newTimeout));
+        Thread t2 = new Thread(() -> rateLimiter.changeLimitForPeriod(newLimit));
+        t1.start();
+        t2.start();
+        t1.join();
+        t2.join();
+
+        RateLimiterConfig updated = rateLimiter.getRateLimiterConfig();
+        then(updated.getTimeoutDuration()).isEqualTo(newTimeout);
+        then(updated.getLimitForPeriod()).isEqualTo(newLimit);
+    }
+
 }
